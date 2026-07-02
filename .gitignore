@@ -1,23 +1,37 @@
 # Python
-backend/venv/
+venv/
 __pycache__/
 *.pyc
+*.pyo
+*.pyd
 
-# Environment
+# Environment variables
 .env
 
-# Node
-frontend/node_modules/
+# Uploads
+backend/app/uploads/
 
-# Vite
+# Node
+node_modules/
 dist/
 
-# OS
+# Logs
+*.log
+
+# OS files
 .DS_Store
 Thumbs.db
 
 # VS Code
 .vscode/
 
-# Logs
-*.log
+# Build files
+build/
+
+# Python cache
+.pytest_cache/
+.mypy_cache/
+
+# Coverage
+.coverage
+htmlcov/

@@ -1,13 +1,23 @@
 from fastapi import FastAPI
-
-app = FastAPI(
-    title="VerityVeda",
-    version="1.0.0",
-    description="AI-Powered Presentation Forensics Platform"
+from app.routes.analyze import router as analyze_router
+from fastapi.middleware.cors import CORSMiddleware
+app = FastAPI()
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+app.include_router(analyze_router)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 @app.get("/")
 def home():
-    return {
-        "message": "Welcome to VerityVeda API"
-    }
+    return {"message": "VerityVeda Backend Running"}
