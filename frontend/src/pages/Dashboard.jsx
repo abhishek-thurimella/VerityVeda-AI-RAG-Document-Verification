@@ -2,7 +2,14 @@ import logo from "../assets/logo/logo.png";
 import { auth } from "../firebase";
 import { signOut, onAuthStateChanged } from "firebase/auth";
 import { useNavigate } from "react-router-dom";
-
+import StatsCards from "../components/dashboard/StatsCards";
+import TrustOverview from "../components/dashboard/TrustOverview";
+import ExecutiveSummary from "../components/dashboard/ExecutiveSummary";
+import ClaimsTable from "../components/dashboard/ClaimsTable";
+import SourceCredibility from "../components/dashboard/SourceCredibility";
+import BiasDetection from "../components/dashboard/BiasDetection";
+import Recommendations from "../components/dashboard/Recommendations";
+import ChartAnalysis from "../components/dashboard/ChartAnalysis";
 import {
   UploadCloud,
   Search,
@@ -71,8 +78,9 @@ useEffect(() => {
   const formData = new FormData();
   formData.append("file", file);
 
+  setLoading(true);
+
   try {
-     setLoading(true);
     const response = await fetch(
       `${import.meta.env.VITE_API_URL}/analyze`,
       {
@@ -83,35 +91,60 @@ useEffect(() => {
 
     const result = await response.json();
 
-    const newFile = {
-      name: result.filename,
-      type: file.name.split(".").pop().toUpperCase(),
-      trustScore: result.trust_score,
-      contradictions: result.contradictions,
-      status: result.status,
-      date: "Today",
-      contradictionDetails: result.contradiction_details,
-      evidenceFound: result.evidence_found,
-      claimsFound: result.claims_found,
-      factResults: result.fact_results,
-      falseClaims: result.false_claims,
-      chartAnalysis: result.chart_analysis,
-      biasFound: result.bias_found,
-      trustReasons: result.trust_reasons,
-    };
+   const newFile = {
+  name: result.document?.name || file.name,
 
-    const docRef = await addDoc(collection(db, "analyses"), {
-      userId: user.uid,
-      ...newFile,
-    });
+  type: file.name.split(".").pop().toUpperCase(),
+
+  date: new Date().toLocaleDateString(),
+
+  status: result.overview?.risk_level || "Unknown",
+
+  overview: result.overview,
+
+  executive_summary: result.executive_summary,
+
+  evidence_summary: result.evidence_summary,
+
+  claims: result.claims,
+
+  bias: result.bias,
+
+  sources: result.sources,
+
+  strengths: result.strengths,
+
+  weaknesses: result.weaknesses,
+
+  reasoning: result.reasoning,
+
+  recommendations: result.recommendations,
+
+  document: result.document,
+  chartAnalysis: result.chart_analysis ?? null,
+};
+  
+   const docRef = await addDoc(
+      collection(db, "analyses"),
+      {
+        userId: user.uid,
+        ...newFile,
+      }
+    );
 
     newFile.id = docRef.id;
 
     setUploadedFiles((prev) => [...prev, newFile]);
-    setLoading(false);
+
+    // VERY IMPORTANT
+    setSelectedAnalysis(newFile);
+    
 
   } catch (error) {
-    console.log(error);
+    console.log("Upload error:", error);
+  } finally {
+    // ALWAYS runs
+    setLoading(false);
   }
 };
 
@@ -137,6 +170,7 @@ const handleDelete = async (id) => {
     setUploadedFiles((prev) =>
       prev.filter((file) => file.id !== id)
     );
+
   } catch (error) {
     console.log(error);
     setLoading(false);
@@ -145,22 +179,27 @@ const handleDelete = async (id) => {
 
   // Dynamic stats
   const stats = {
-    documents: uploadedFiles.length,
-    reports: uploadedFiles.length,
-    contradictions: uploadedFiles.reduce(
-      (acc, file) => acc + file.contradictions,
-      0
-    ),
-    trustScore:
-      uploadedFiles.length > 0
-        ? Math.round(
-            uploadedFiles.reduce(
-              (acc, file) => acc + file.trustScore,
-              0
-            ) / uploadedFiles.length
-          )
-        : 0,
-  };
+  documents: uploadedFiles.length,
+
+  reports: uploadedFiles.length,
+
+  contradictions: uploadedFiles.reduce(
+    (acc, file) =>
+      acc + (file.evidence_summary?.contradicted_claims || 0),
+    0
+  ),
+
+  trustScore:
+    uploadedFiles.length > 0
+      ? Math.round(
+          uploadedFiles.reduce(
+            (acc, file) =>
+              acc + (file.overview?.trust_score || 0),
+            0
+          ) / uploadedFiles.length
+        )
+      : 0,
+};
 const filteredFiles = uploadedFiles.filter((file) =>
   file.name.toLowerCase().includes(searchTerm.toLowerCase())
 );
@@ -237,85 +276,7 @@ const filteredFiles = uploadedFiles.filter((file) =>
         </div>
 
         {/* Stats */}
-        <div className="grid grid-cols-4 gap-6 mb-10">
-          {[
-            {
-              icon: <FileText size={22} />,
-              value: stats.documents,
-              label: "Documents Analyzed",
-            },
-            {
-              icon: <ShieldCheck size={22} />,
-              value: stats.reports,
-              label: "Trust Reports",
-            },
-            {
-              icon: <AlertTriangle size={22} />,
-              value: stats.contradictions,
-              label: "Contradictions Found",
-            },
-          ].map((item, index) => (
-            <div
-              key={index}
-              className="bg-white rounded-3xl p-6 shadow-lg border border-[#EFE8DD]"
-            >
-              <div className="w-12 h-12 rounded-xl bg-[#F8F2E9] flex items-center justify-center text-[#BC8A49] mb-4">
-                {item.icon}
-              </div>
-
-              <h3 className="text-[34px] font-bold text-[#0E5A4A]">
-                {item.value}
-              </h3>
-
-              <p className="text-[#5B6472] mt-2">{item.label}</p>
-            </div>
-          ))}
-
-          {/* Trust Score */}
-          <div className="bg-white rounded-3xl p-6 shadow-lg border border-[#EFE8DD] flex items-center justify-between">
-            <div>
-              <h3 className="text-[34px] font-bold text-[#0E5A4A]">
-                {stats.trustScore}%
-              </h3>
-
-              <p className="text-[#5B6472] mt-2">
-                Average Trust Score
-              </p>
-            </div>
-
-            <div className="relative w-20 h-20 flex items-center justify-center">
-  <svg className="absolute top-0 left-0 w-20 h-20 -rotate-90">
-    <circle
-      cx="40"
-      cy="40"
-      r="34"
-      stroke="#E9E2D5"
-      strokeWidth="6"
-      fill="none"
-    />
-
-    <circle
-      cx="40"
-      cy="40"
-      r="34"
-      stroke="#BC8A49"
-      strokeWidth="6"
-      fill="none"
-      strokeDasharray={2 * Math.PI * 34}
-      strokeDashoffset={
-        2 * Math.PI * 34 -
-        (stats.trustScore / 100) * (2 * Math.PI * 34)
-      }
-      strokeLinecap="round"
-    />
-  </svg>
-
-  <span className="text-[#0E5A4A] font-bold text-lg z-10">
-    {stats.trustScore}%
-  </span>
-</div>
-          </div>
-        </div>
+         <StatsCards stats={stats} />
 
         {/* Upload Section */}
         <div className="relative mb-12">
@@ -379,209 +340,33 @@ const filteredFiles = uploadedFiles.filter((file) =>
       </span>
     </div>
 
-    {/* Summary cards */}
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-
-      <div className="bg-[#F8F4EC] rounded-2xl p-6">
-        <p className="text-gray-500 text-sm">Trust Score</p>
-        <h4 className="text-3xl font-bold text-[#0E5A4A]">
-          {selectedAnalysis.trustScore}%
-        </h4>
-      </div>
-
-      <div className="bg-[#F8F4EC] rounded-2xl p-6">
-        <p className="text-gray-500 text-sm">False Claims</p>
-        <h4 className="text-3xl font-bold text-[#BC8A49]">
-          {selectedAnalysis.falseClaims}
-        </h4>
-      </div>
-
-      <div className="bg-[#F8F4EC] rounded-2xl p-6">
-        <p className="text-gray-500 text-sm">Contradictions</p>
-        <h4 className="text-3xl font-bold text-red-500">
-          {selectedAnalysis.contradictions}
-        </h4>
-      </div>
-
-    </div>
-    {/* Why this score */}
-<div className="mb-8">
-  <h4 className="text-xl font-semibold text-[#BC8A49] mb-3">
-    Why this score?
-  </h4>
-
-  {selectedAnalysis.trustReasons?.length > 0 ? (
-    <ul className="space-y-2">
-      {selectedAnalysis.trustReasons.map((reason, index) => (
-        <li
-          key={index}
-          className="bg-[#F8F4EC] p-3 rounded-xl"
-        >
-          {reason}
-        </li>
-      ))}
-    </ul>
-  ) : (
-    <p className="text-gray-500">
-      No major issues detected
-    </p>
-  )}
-</div>
-
-    {/* Evidence */}
-    <div className="mb-8">
-      <h4 className="text-xl font-semibold text-[#BC8A49] mb-3">
-        Evidence Found
-      </h4>
-
-      {selectedAnalysis.evidenceFound?.length > 0 ? (
-        <ul className="space-y-2">
-          {selectedAnalysis.evidenceFound.map((item, index) => (
-            <li key={index} className="bg-[#F8F4EC] p-3 rounded-xl">
-              {item}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-gray-500">No evidence found</p>
-      )}
-    </div>
+   <TrustOverview
+  overview={selectedAnalysis?.overview}
+  metrics={selectedAnalysis?.evidence_summary}
+/>
+  <ExecutiveSummary
+    summary={selectedAnalysis?.executive_summary}
+/>
 
     {/* Claims */}
-    <div className="mb-8">
-      <h4 className="text-xl font-semibold text-[#BC8A49] mb-3">
-        Claims Found
-      </h4>
-
-      {selectedAnalysis.claimsFound?.length > 0 ? (
-        <ul className="space-y-2">
-          {selectedAnalysis.claimsFound.map((claim, index) => (
-            <li key={index} className="bg-[#F8F4EC] p-3 rounded-xl">
-              {claim}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-gray-500">No claims found</p>
-      )}
-    </div>
-    <div className="mb-8">
-  <h4 className="text-xl font-semibold text-[#BC8A49] mb-3">
-    Fact Verification
-  </h4>
-
-  {selectedAnalysis.factResults?.map((fact, index) => (
-    <div key={index} className="bg-[#F8F4EC] p-4 rounded-xl mb-2">
-      <p>{fact.claim}</p>
-      <p
-        className={`font-medium ${
-          fact.verified ? "text-green-600" : "text-red-600"
-        }`}
-      >
-        {fact.verified ? "Verified" : "False / Unverified"}
-      </p>
-    </div>
-  ))}
-</div>
-
-
-<div className="mb-8">
-  <h4 className="text-xl font-semibold text-[#BC8A49] mb-3">
-    Chart Analysis
-  </h4>
-
-  {selectedAnalysis.chartAnalysis ? (
-    <div className="bg-[#F8F4EC] p-4 rounded-xl space-y-4">
-      
-      <p>
-        <strong>Chart Detected:</strong>{" "}
-        {selectedAnalysis.chartAnalysis.chart_detected ? "Yes" : "No"}
-      </p>
-
-      <p>
-        <strong>Dimensions:</strong>{" "}
-        {selectedAnalysis.chartAnalysis.dimensions}
-      </p>
-
-      {selectedAnalysis.chartAnalysis.analysis_summary?.length > 0 ? (
-        <div>
-          <strong>Analysis:</strong>
-          <ul className="list-disc ml-6 mt-2 space-y-2">
-            {selectedAnalysis.chartAnalysis.analysis_summary.map(
-              (item, index) => (
-                <li key={index} className="text-[#BC8A49]">
-                  {item}
-                </li>
-              )
-            )}
-          </ul>
-        </div>
-      ) : (
-        <p className="text-green-600 font-medium">
-          No suspicious chart manipulation found
-        </p>
-      )}
-    </div>
-  ) : (
-    <p className="text-gray-500">No chart analysis found</p>
-  )}
-</div>
+    <ClaimsTable
+  claims={selectedAnalysis?.claims}
+/>
+<SourceCredibility
+    sources={selectedAnalysis?.sources}
+/>
+<ChartAnalysis
+  chart={selectedAnalysis?.chartAnalysis}
+/>
  
- <div className="mb-8">
-  <h4 className="text-xl font-semibold text-[#BC8A49] mb-3">
-    Bias Detection
-  </h4>
-
-  {selectedAnalysis.biasFound?.length > 0 ? (
-    <ul className="space-y-2">
-      {selectedAnalysis.biasFound.map((bias, index) => (
-        <li
-          key={index}
-          className="bg-yellow-50 border border-yellow-200 p-3 rounded-xl"
-        >
-          {bias.type === "keyword_bias" ? (
-            <p>
-              Biased word detected: <strong>{bias.word}</strong>
-            </p>
-          ) : (
-            <p>
-              Semantic bias detected ({bias.label}) — confidence:{" "}
-              {bias.score}
-            </p>
-          )}
-        </li>
-      ))}
-    </ul>
-  ) : (
-    <p className="text-gray-500">No bias detected</p>
-  )}
-</div>
-    {/* Contradictions */}
-    <div>
-      <h4 className="text-xl font-semibold text-[#BC8A49] mb-3">
-        Contradictions
-      </h4>
-
-      {selectedAnalysis.contradictionDetails?.length > 0 ? (
-        <ul className="space-y-3">
-          {selectedAnalysis.contradictionDetails.map((item, index) => (
-            <li
-              key={index}
-              className="bg-red-50 border border-red-100 p-4 rounded-xl"
-            >
-              <p>{item.sentence1}</p>
-              <p className="text-red-500 font-medium my-2">↕</p>
-              <p>{item.sentence2}</p>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-gray-500">No contradictions found</p>
-      )}
-    </div>
-
-  </div>
-)}
+     <BiasDetection
+    bias={selectedAnalysis?.bias}
+/>
+<Recommendations
+    recommendations={selectedAnalysis?.recommendations}
+/>
+ </div>   
+)}         
 
         {/* Recent Analyses */}
         <div>
@@ -615,20 +400,22 @@ const filteredFiles = uploadedFiles.filter((file) =>
           <td className="px-8 py-5">{file.type}</td>
 
           {/* Trust Score */}
-          <td className="px-8 py-5">{file.trustScore}%</td>
+          <td className="px-8 py-5">{file.overview?.trust_score}%</td>
 
           {/* Status */}
           <td className="px-8 py-5">
-            <span
-              className={`px-3 py-1 rounded-full text-sm font-medium ${
-                file.status === "Verified"
-                  ? "bg-green-100 text-green-700"
-                  : "bg-red-100 text-red-700"
-              }`}
-            >
-              {file.status}
-            </span>
-          </td>
+  <span
+    className={`px-3 py-1 rounded-full text-sm font-medium ${
+      file.overview?.risk_level === "Low"
+        ? "bg-green-100 text-green-700"
+        : file.overview?.risk_level === "Medium"
+        ? "bg-yellow-100 text-yellow-700"
+        : "bg-red-100 text-red-700"
+    }`}
+  >
+    {file.overview?.risk_level}
+  </span>
+</td>
 
           {/* Date */}
           <td className="px-8 py-5">{file.date}</td>
