@@ -21,9 +21,6 @@ client = genai.Client(api_key=API_KEY)
 def _extract_retry_seconds(message: str):
     """
     Extract retry delay from Gemini error message.
-
-    Example:
-    Please retry in 40.99 seconds.
     """
 
     match = re.search(
@@ -44,10 +41,7 @@ def generate_content(
     retries: int = 3,
 ):
     """
-    Generate content using Gemini.
-
-    - Retries only on temporary server failures.
-    - Immediately falls back when quota is exhausted.
+    Generate text using Gemini.
     """
 
     last_exception = None
@@ -73,9 +67,9 @@ def generate_content(
             last_exception = e
             message = str(e)
 
-            # ----------------------------------------
-            # Quota exhausted → don't retry
-            # ----------------------------------------
+            # -----------------------------
+            # Quota exhausted
+            # -----------------------------
 
             if (
                 "429" in message
@@ -83,14 +77,14 @@ def generate_content(
             ):
 
                 logger.error(
-                    "Gemini quota exhausted. Using fallback."
+                    "Gemini quota exhausted."
                 )
 
                 raise
 
-            # ----------------------------------------
-            # Temporary server errors → retry
-            # ----------------------------------------
+            # -----------------------------
+            # Temporary server error
+            # -----------------------------
 
             if (
                 "500" in message
@@ -104,7 +98,7 @@ def generate_content(
                     retry_after = 5
 
                 logger.warning(
-                    "Gemini temporary error. Retry %d/%d after %.1f seconds.",
+                    "Retry %d/%d after %.1f seconds.",
                     attempt + 1,
                     retries,
                     retry_after,
@@ -114,7 +108,19 @@ def generate_content(
 
                 continue
 
-            # Unknown error
             raise
 
     raise last_exception
+
+
+def generate_embedding(text: str):
+    """
+    Generate an embedding vector using Gemini.
+    """
+
+    response = client.models.embed_content(
+        model="models/gemini-embedding-001",
+        contents=text,
+    )
+
+    return response.embeddings[0].values
