@@ -1,46 +1,36 @@
-from sentence_transformers import SentenceTransformer
+import os
 
-# Load embedding model once
-model = SentenceTransformer("all-MiniLM-L6-v2")
+from dotenv import load_dotenv
+from google import genai
+
+load_dotenv()
+
+client = genai.Client(
+    api_key=os.getenv("GEMINI_API_KEY")
+)
 
 
 def generate_embeddings(chunks):
-    """
-    Generate embeddings for chunk objects.
 
-    Input:
-    [
-        {
-            "id": 0,
-            "text": "...",
-            "page": 1
-        },
-        ...
-    ]
-    """
+    embeddings = []
 
-    if not chunks:
-        return []
+    for chunk in chunks:
 
-    # Extract only the text from each chunk
-    texts = [chunk["text"] for chunk in chunks]
+        response = client.models.embed_content(
+            model="text-embedding-004",
+            contents=chunk["text"]
+        )
 
-    embeddings = model.encode(
-        texts,
-        convert_to_tensor=False
-    )
+        embeddings.append(response.embeddings[0].values)
 
-    return embeddings.tolist()
+    return embeddings
 
 
 def generate_query_embedding(query):
-    """
-    Generate embedding for a search query or claim.
-    """
 
-    embedding = model.encode(
-        query,
-        convert_to_tensor=False
+    response = client.models.embed_content(
+        model="text-embedding-004",
+        contents=query
     )
 
-    return embedding.tolist()
+    return response.embeddings[0].values
